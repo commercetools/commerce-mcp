@@ -226,7 +226,7 @@ that the InStore rules were not added.
   - admin only, and that a tenant id is required;
   - the token outcome that applies;
   - `manage_project` for client credentials (D6);
-  - that `delete_*` is not exposed (D4).
+  - that InStore tools never delete (D4).
     Add the InStore rows to the "Individual Tools" table as each phase ships.
 - `server.json`: add `--instoreTenantId`, `--instoreApiUrl` and the
   `INSTORE_TENANT_ID`, `INSTORE_API_URL` environment variables, with
@@ -247,31 +247,7 @@ that the InStore rules were not added.
 Mock the tools-core handlers' client the way the existing bridge tests do. No
 call reaches a real tenant.
 
-## 9. Optional: a `delete` operation (D4)
-
-Only if the product decision is to expose `delete_instore_*`. All of these
-change together:
-
-- `bridge.ts`:
-  - `Op` gains `'delete'`;
-  - the `resolveMethod` regex gains `delete`;
-  - the InStore `baseOps` gain `delete` for payment processors, payment
-    options and external modules;
-  - the comment "`delete` is never exposed" is updated to "only for InStore
-    resources".
-- `types/configuration.ts`: `Permission` gains `'delete'`.
-- `utils/scopes.ts`: `manage` scopes add `delete` to their permission list.
-  Only resources whose `baseOps` include `delete` are affected, because
-  `scopesToActions` copies only permissions present in `configuration.actions`.
-- `utils/resolve-tools-configuration.ts`: no change; `all` already expands
-  every accepted method.
-- `modelcontextprotocol/agent.ts`: update the comment "(no tool deletes)".
-  Annotations already come from tools-core, where `delete` is destructive.
-- README: document the delete tools and that they are destructive.
-- Tests: `resolveMethod('delete_instore_payment_options')`, and scope mapping
-  with and without `manage_project`.
-
-## 10. Changesets
+## 9. Changesets
 
 One per phase:
 
