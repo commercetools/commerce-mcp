@@ -84,6 +84,22 @@ Pass `--customerId=CUSTOMER_ID` to run the server in customer self-service mode.
 
 Resources that are not customer-owned (for example `products` or `categories`) are unaffected. Combine `--customerId` with `--businessUnitKey` to operate as a B2B associate within a Business Unit instead.
 
+### InStore
+
+The InStore tools configure a [commercetools InStore](https://docs.commercetools.com/) tenant: sessions, tenant settings, locations, workstations, payment processors and options, external modules, theme, adapters, roles, parameter sets, devices and the IdP config. They are off by default. Turn them on with one of:
+
+| Argument            | Environment variable | Description                                                                                                                                                  |
+| ------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `--instore`         | `INSTORE=true`       | Lists the InStore tools. Choose the tenant by signing in                                                                                                     |
+| `--instoreTenantId` | `INSTORE_TENANT_ID`  | The tenant (`xxxx-xxxx-xxxx-xxxx`, the Tenant ID shown in the InStore Center) the server starts on. Also lists the InStore tools                             |
+| `--instoreApiUrl`   | `INSTORE_API_URL`    | InStore API host. Defaults to the Platform host with `api.` replaced by `api.instore.` (for example `https://api.instore.us-central1.gcp.commercetools.com`) |
+
+- **Admin only.** The tools are hidden in customer, B2B associate and store contexts. Tool access still follows `--tools`; with client credentials the API client needs `manage_project`.
+- **Sign in first.** The InStore API takes an InStore Center admin token, not a commercetools token. Call `create_instore_session` with an InStore Center username and password (and optionally a `tenantId`). The session is kept in memory by the server process, never written to disk and never returned to the model. `update_instore_session` switches tenant. Use the stdio transport or a stateful remote server: a stateless remote server forgets the session between requests.
+- **Secrets.** Passwords, API keys and client secrets are accepted as tool input and are redacted from every result (the `clientSecret`, `client_secret`, `sync_api_key`, `callback_api_key`, `webhook_verification_key`, `apiKey`, `password`, `token` and `refreshToken` properties), on top of any `--fieldFiltering` rules you pass.
+- **Destructive tools.** `delete_instore_external_modules` and `delete_instore_payment_processors` delete for real. `all` includes them; to avoid them, list the tools you want. Theme, adapter and navigation changes apply to every store of the tenant at once.
+- **Version.** Needs a `@commercetools/tools-core` release that includes the InStore tools.
+
 ### Usage with Claude Desktop
 
 Add the following to your `claude_desktop_config.json`. See [here](https://modelcontextprotocol.io/quickstart/user) for more details.
@@ -143,7 +159,7 @@ Add the following to your `claude_desktop_config.json`. See [here](https://model
 
 | Tool       | Description                                                      |
 | ---------- | ---------------------------------------------------------------- |
-| `all`      | Enable all available tools (read, create, and update operations) |
+| `all`      | Enable all available tools (read, create, update and, for InStore, delete operations) |
 | `read_all` | Enable all read-only tools (safe for read-only access)           |
 
 ### Individual Tools
@@ -283,6 +299,44 @@ Add the following to your `claude_desktop_config.json`. See [here](https://model
 | `read_types`               | [Read type information](https://docs.commercetools.com/api/projects/types#get-type-by-id)                                          |
 | `create_types`             | [Create type](https://docs.commercetools.com/api/projects/types#create-type)                                                       |
 | `update_types`             | [Update type information](https://docs.commercetools.com/api/projects/types#update-type)                                           |
+
+**InStore tools** (listed only when InStore is [enabled](#instore)):
+
+| Tool                                | Description                                                          |
+| ----------------------------------- | -------------------------------------------------------------------- |
+| `read_instore_session`              | Show the InStore tenant the session is signed into                   |
+| `create_instore_session`            | Sign in to InStore (and optionally switch tenant)                    |
+| `update_instore_session`            | Switch the InStore tenant                                            |
+| `read_instore_tenant`               | Read the InStore tenant                                              |
+| `update_instore_tenant`             | Change the POS navigation menu                                       |
+| `update_instore_tenant_settings`    | Update general info, custom fields, integration and project settings |
+| `read_instore_locations`            | Read InStore locations                                               |
+| `create_instore_locations`          | Create an InStore location                                           |
+| `update_instore_locations`          | Assign payment options and external modules to a location            |
+| `update_instore_workstations`       | Assign payment options and external modules to a workstation         |
+| `read_instore_payment_processors`   | Read payment processors                                              |
+| `create_instore_payment_processors` | Create a payment processor                                           |
+| `delete_instore_payment_processors` | Delete a payment processor                                           |
+| `read_instore_payment_options`      | Read payment options                                                 |
+| `create_instore_payment_options`    | Create a payment option                                              |
+| `update_instore_payment_options`    | Update a payment option                                              |
+| `read_instore_external_modules`     | Read external modules                                                |
+| `create_instore_external_modules`   | Create an external module                                            |
+| `update_instore_external_modules`   | Update an external module                                            |
+| `delete_instore_external_modules`   | Delete an external module                                            |
+| `read_instore_theme`                | Read the POS theme                                                   |
+| `update_instore_theme`              | Merge, replace or reset the POS theme                                |
+| `update_instore_adapters`           | Switch the customer, cart, product and order adapters                |
+| `read_instore_roles`                | Read store roles                                                     |
+| `create_instore_roles`              | Create a store role                                                  |
+| `read_instore_parameter_sets`       | Read parameter and receipt template sets                             |
+| `create_instore_parameter_sets`     | Create a parameter or template set                                   |
+| `update_instore_parameter_sets`     | Update a parameter or template set                                   |
+| `read_instore_device_models`        | Read the device models                                               |
+| `read_instore_devices`              | Read the devices of a location                                       |
+| `create_instore_devices`            | Add a device to a location                                           |
+| `update_instore_devices`            | Rename a device                                                      |
+| `update_instore_idp_config`         | Replace the identity-provider configuration                          |
 
 To view information on how to develop the MCP server, see [this README](/modelcontextprotocol/README.md).
 

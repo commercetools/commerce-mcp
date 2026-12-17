@@ -231,8 +231,8 @@ class CommercetoolsCommerceAgent extends McpServer {
   /**
    * MCP tool annotations derived from the tool's declared actions.
    *
-   * Every tool carries exactly one verb across `create` / `read` / `update`
-   * (no tool deletes), so the mapping is direct. `update` is marked
+   * Every tool carries exactly one verb across `create` / `read` / `update` /
+   * `delete` (only InStore tools delete), so the mapping is direct. `update` is marked
    * destructive because it overwrites existing resource state; `create` is
    * additive and `read` changes nothing.
    *

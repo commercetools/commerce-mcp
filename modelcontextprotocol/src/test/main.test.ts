@@ -90,6 +90,26 @@ describe('main function', () => {
           'recurring-orders': {read: true, create: true, update: true},
           'shopping-lists': {read: true, create: true, update: true},
           extensions: {read: true, create: true, update: true},
+          'instore-adapter': {update: true},
+          'instore-device': {read: true, create: true, update: true},
+          'instore-device-model': {read: true},
+          'instore-external-module': {
+            read: true,
+            create: true,
+            update: true,
+            delete: true,
+          },
+          'instore-idp-config': {update: true},
+          'instore-location': {read: true, create: true, update: true},
+          'instore-parameter-set': {read: true, create: true, update: true},
+          'instore-payment-option': {read: true, create: true, update: true},
+          'instore-payment-processor': {read: true, create: true, delete: true},
+          'instore-role': {read: true, create: true},
+          'instore-session': {read: true, create: true, update: true},
+          'instore-tenant': {read: true, update: true},
+          'instore-tenant-settings': {update: true},
+          'instore-theme': {read: true, update: true},
+          'instore-workstation': {update: true},
           subscriptions: {read: true, create: true, update: true},
           'payment-methods': {read: true, create: true, update: true},
           'product-tailoring': {read: true, create: true, update: true},
@@ -2138,6 +2158,112 @@ describe('main function', () => {
     });
 
     expect(StdioServerTransport).toHaveBeenCalled();
+  });
+
+  describe('InStore arguments', () => {
+    const base = [
+      '--clientId=test_client_id',
+      '--clientSecret=test_client_secret',
+      '--authUrl=https://auth.commercetools.com',
+      '--projectKey=test_project',
+      '--apiUrl=https://api.us-central1.gcp.commercetools.com',
+    ];
+
+    const contextOf = () =>
+      (CommercetoolsCommerceAgent.create as jest.Mock).mock.calls[0][0]
+        .configuration.context;
+
+    it('passes --instoreTenantId and --instoreApiUrl into the context', async () => {
+      process.argv = [
+        'node',
+        'index.js',
+        '--tools=read_instore_tenant',
+        '--instoreTenantId=abcd-1234-efgh-5678',
+        '--instoreApiUrl=https://api.instore.example.test',
+        ...base,
+      ];
+      await main();
+      expect(contextOf()).toMatchObject({
+        instoreTenantId: 'abcd-1234-efgh-5678',
+        instoreApiUrl: 'https://api.instore.example.test',
+      });
+    });
+
+    it('reads INSTORE_TENANT_ID, INSTORE_API_URL and INSTORE from the environment', async () => {
+      process.env.INSTORE_TENANT_ID = 'abcd-1234-efgh-5678';
+      process.env.INSTORE_API_URL = 'https://api.instore.example.test';
+      process.argv = [
+        'node',
+        'index.js',
+        '--tools=read_instore_tenant',
+        ...base,
+      ];
+      await main();
+      expect(contextOf()).toMatchObject({
+        instoreTenantId: 'abcd-1234-efgh-5678',
+        instoreApiUrl: 'https://api.instore.example.test',
+      });
+    });
+
+    it('enables InStore with --instore and no tenant', async () => {
+      process.argv = [
+        'node',
+        'index.js',
+        '--tools=create_instore_session',
+        '--instore',
+        ...base,
+      ];
+      await main();
+      expect(contextOf().instore).toBe(true);
+      expect(contextOf().instoreTenantId).toBeUndefined();
+    });
+
+    it('rejects a badly formed tenant id', async () => {
+      process.argv = [
+        'node',
+        'index.js',
+        '--tools=read_instore_tenant',
+        '--instoreTenantId=not-a-tenant',
+        ...base,
+      ];
+      await expect(main()).rejects.toThrow('Invalid instoreTenantId');
+    });
+
+    it('rejects an InStore tool when InStore is not enabled', async () => {
+      process.argv = [
+        'node',
+        'index.js',
+        '--tools=read_instore_tenant',
+        ...base,
+      ];
+      await expect(main()).rejects.toThrow('InStore tools need --instore');
+    });
+
+    it('redacts InStore secrets and keeps the rules the user passed', async () => {
+      process.argv = [
+        'node',
+        'index.js',
+        '--tools=read_instore_tenant',
+        '--instore',
+        ...base,
+      ];
+      await main();
+      const filtering = contextOf().fieldFiltering;
+      const out = filtering.filterFields({
+        clientSecret: 'x',
+        password: 'y',
+        keep: 'z',
+      });
+      expect(JSON.stringify(out)).not.toContain('"x"');
+      expect(JSON.stringify(out)).not.toContain('"y"');
+      expect(JSON.stringify(out)).toContain('"z"');
+    });
+
+    it('does not set field filtering when InStore is off', async () => {
+      process.argv = ['node', 'index.js', '--tools=read_products', ...base];
+      await main();
+      expect(contextOf().fieldFiltering).toBeUndefined();
+    });
   });
 
   // Test cases for authType CLI argument

@@ -25,13 +25,14 @@ export function scopesToActions(
   if (scopes.some((scope) => adminScope.includes(scope))) {
     return Object.fromEntries(
       Object.entries(actions).map(
-        ([resource, {read, create, update, replicate, apply}]) => {
+        ([resource, {read, create, update, delete: del, replicate, apply}]) => {
           return [
             resource,
             {
               ...(read == undefined ? {} : {read}),
               ...(create == undefined ? {} : {create}),
               ...(update == undefined ? {} : {update}),
+              ...(del == undefined ? {} : {delete: del}),
               ...(replicate == undefined ? {} : {replicate}),
               ...(apply == undefined ? {} : {apply}),
             },
@@ -58,7 +59,7 @@ export function scopesToActions(
       type == 'view'
         ? ['read']
         : ['manage', 'manage_my'].includes(type)
-          ? ['read', 'create', 'update', 'replicate', 'apply']
+          ? ['read', 'create', 'update', 'delete', 'replicate', 'apply']
           : [];
 
     const resourceKey = Object.keys(actions).find((key) => {

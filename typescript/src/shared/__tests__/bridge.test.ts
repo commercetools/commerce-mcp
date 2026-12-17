@@ -4,6 +4,8 @@ import {
   resolveMethod,
   buildCoreConfiguration,
   deriveCheckoutUrl,
+  deriveInstoreUrl,
+  listAllToolMethods,
 } from '../bridge';
 import {isToolAllowed} from '../configuration';
 import type {AuthConfig} from '../../types/auth';
@@ -250,5 +252,125 @@ describe('bridge execution mapping', () => {
       deriveCheckoutUrl('https://api.us-central1.gcp.commercetools.com')
     ).toBe('https://checkout.us-central1.gcp.commercetools.com');
     expect(deriveCheckoutUrl(undefined)).toBeUndefined();
+  });
+});
+
+describe('InStore tools in the bridge', () => {
+  it('are absent unless InStore is enabled', () => {
+    expect(
+      Object.keys(contextToResourceTools({isAdmin: true})).filter((k) =>
+        k.startsWith('instore-')
+      )
+    ).toEqual([]);
+  });
+
+  it.each([
+    ['instoreTenantId', {instoreTenantId: 'abcd-1234-efgh-5678'}],
+    ['instore', {instore: true}],
+  ])('are listed for an admin when %s is set', (_name, extra) => {
+    const resources = contextToResourceTools({isAdmin: true, ...extra});
+    expect(methods(resources['instore-location']).sort()).toEqual([
+      'create_instore_locations',
+      'read_instore_locations',
+      'update_instore_locations',
+    ]);
+    expect(methods(resources['instore-session']).sort()).toEqual([
+      'create_instore_session',
+      'read_instore_session',
+      'update_instore_session',
+    ]);
+    expect(methods(resources['instore-external-module'])).toContain(
+      'delete_instore_external_modules'
+    );
+    expect(methods(resources['instore-payment-processor'])).toContain(
+      'delete_instore_payment_processors'
+    );
+  });
+
+  it.each([
+    ['customerId', {customerId: 'cust-1'}],
+    ['associate', {customerId: 'cust-1', businessUnitKey: 'bu'}],
+    ['storeKey', {storeKey: 'store-1'}],
+  ])('are hidden in the %s context even when enabled', (_name, extra) => {
+    const resources = contextToResourceTools({
+      instore: true,
+      instoreTenantId: 'abcd-1234-efgh-5678',
+      ...extra,
+    });
+    expect(
+      Object.keys(resources).filter((k) => k.startsWith('instore-'))
+    ).toEqual([]);
+  });
+
+  it('only lists operations that the core handlers implement', () => {
+    const resources = contextToResourceTools({isAdmin: true, instore: true});
+    const handlerMethods = Object.values(resources)
+      .flat()
+      .map((t) => t.method)
+      .filter((m) => m.includes('_instore_'));
+    expect(handlerMethods).toHaveLength(33);
+  });
+
+  it('resolves InStore methods, including delete', () => {
+    expect(resolveMethod('read_instore_locations')?.def.nsKey).toBe(
+      'instore-location'
+    );
+    expect(resolveMethod('delete_instore_external_modules')?.op).toBe('delete');
+    expect(resolveMethod('delete_instore_locations')).toBeUndefined();
+    expect(resolveMethod('delete_customers')).toBeUndefined();
+    expect(listAllToolMethods()).toContain('update_instore_theme');
+  });
+
+  it('sets the InStore configuration only when enabled', () => {
+    const auth = {
+      type: 'auth_token',
+      projectKey: 'p',
+      apiUrl: 'https://api.us-central1.gcp.commercetools.com',
+    } as unknown as AuthConfig;
+
+    expect(buildCoreConfiguration(auth, {}).metadata).not.toHaveProperty(
+      'instoreApiUrl'
+    );
+    expect(
+      buildCoreConfiguration(auth, {
+        instoreTenantId: 'abcd-1234-efgh-5678',
+      }).metadata
+    ).toMatchObject({
+      instore: {tenantId: 'abcd-1234-efgh-5678'},
+      instoreApiUrl: 'https://api.instore.us-central1.gcp.commercetools.com',
+    });
+    const withOverride = buildCoreConfiguration(auth, {
+      instore: true,
+      instoreApiUrl: 'https://api.instore.example.test',
+    }).metadata;
+    expect(withOverride!.instoreApiUrl).toBe(
+      'https://api.instore.example.test'
+    );
+    expect(withOverride!).not.toHaveProperty('instore');
+  });
+
+  it.each([
+    [
+      'https://api.us-central1.gcp.commercetools.com',
+      'https://api.instore.us-central1.gcp.commercetools.com',
+    ],
+    [
+      'https://api.europe-west1.gcp.commercetools.com',
+      'https://api.instore.europe-west1.gcp.commercetools.com',
+    ],
+    [
+      'https://api.eu-central-1.aws.commercetools.com',
+      'https://api.instore.eu-central-1.aws.commercetools.com',
+    ],
+    [
+      'https://api.australia-southeast1.gcp.commercetools.com',
+      'https://api.instore.australia-southeast1.gcp.commercetools.com',
+    ],
+  ])('derives the InStore host for %s', (apiUrl, expected) => {
+    expect(deriveInstoreUrl(apiUrl)).toBe(expected);
+  });
+
+  it('derives nothing without an API host', () => {
+    expect(deriveInstoreUrl(undefined)).toBeUndefined();
   });
 });

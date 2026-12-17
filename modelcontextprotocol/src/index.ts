@@ -32,6 +32,9 @@ type Options = {
   isAdmin?: boolean;
   storeKey?: string;
   businessUnitKey?: string;
+  instore?: boolean;
+  instoreTenantId?: string;
+  instoreApiUrl?: string;
   dynamicToolLoadingThreshold?: number;
   logging?: boolean;
   toolOutputFormat?: 'json' | 'tabular';
@@ -66,6 +69,9 @@ const PUBLIC_ARGS = [
   'authUrl',
   'projectKey',
   'apiUrl',
+  'instore',
+  'instoreTenantId',
+  'instoreApiUrl',
   'dynamicToolLoadingThreshold',
   'toolOutputFormat',
   'logging',
@@ -74,6 +80,38 @@ const PUBLIC_ARGS = [
   'allowedHosts',
   'allowedOrigins',
 ];
+
+const INSTORE_TENANT_ID = /^[0-9a-z]{4}(-[0-9a-z]{4}){3}$/i;
+
+/** Properties of InStore responses and inputs that must never reach the model. */
+const INSTORE_SECRET_PROPERTIES = [
+  'clientSecret',
+  'client_secret',
+  'sync_api_key',
+  'callback_api_key',
+  'webhook_verification_key',
+  'apiKey',
+  'password',
+  'token',
+  'refreshToken',
+];
+
+/** Adds the InStore redaction rules, keeping any rules the user passed. */
+export function withInstoreFieldFiltering(
+  config?: FieldFilteringManagerConfig
+): FieldFilteringManagerConfig {
+  return {
+    ...config,
+    properties: [
+      ...(config?.properties ?? []),
+      ...INSTORE_SECRET_PROPERTIES.map((value) => ({
+        value,
+        caseSensitive: true,
+        type: 'redact' as const,
+      })),
+    ],
+  };
+}
 
 const ACCEPTED_ARGS = [...PUBLIC_ARGS, ...HIDDEN_ARGS];
 
@@ -143,6 +181,12 @@ export function parseArgs(args: string[]): {options: Options; env: EnvVars} {
         options.storeKey = value;
       } else if (key == 'businessUnitKey') {
         options.businessUnitKey = value;
+      } else if (key == 'instore') {
+        options.instore = value === undefined || value === 'true';
+      } else if (key == 'instoreTenantId') {
+        options.instoreTenantId = value;
+      } else if (key == 'instoreApiUrl') {
+        options.instoreApiUrl = value;
       } else {
         throw new Error(
           `Invalid argument: ${key}. Accepted arguments are: ${PUBLIC_ARGS.join(
@@ -219,6 +263,29 @@ export function parseArgs(args: string[]): {options: Options; env: EnvVars} {
   }
 
   options.cartId = options.cartId || process.env.CART_ID;
+
+  options.instore =
+    options.instore || process.env.INSTORE === 'true' || undefined;
+  options.instoreTenantId =
+    options.instoreTenantId || process.env.INSTORE_TENANT_ID;
+  options.instoreApiUrl = options.instoreApiUrl || process.env.INSTORE_API_URL;
+  if (
+    options.instoreTenantId &&
+    !INSTORE_TENANT_ID.test(options.instoreTenantId)
+  ) {
+    throw new Error(
+      'Invalid instoreTenantId: it must be the InStore Tenant ID, four groups of four letters or digits separated by hyphens (xxxx-xxxx-xxxx-xxxx).'
+    );
+  }
+  if (
+    options.tools?.some((tool) => tool.includes('_instore_')) &&
+    !options.instore &&
+    !options.instoreTenantId
+  ) {
+    throw new Error(
+      'InStore tools need --instore (INSTORE=true) or --instoreTenantId (INSTORE_TENANT_ID).'
+    );
+  }
 
   // Validate required commercetools credentials based on auth type
   if (!env.authUrl || !env.projectKey || !env.apiUrl) {
@@ -503,6 +570,10 @@ export async function main() {
 
   // Create the CommercetoolsCommerceAgent instance
   const selectedTools = options.tools!;
+  const fieldFilteringConfig =
+    options.instore || options.instoreTenantId
+      ? withInstoreFieldFiltering(options.fieldFiltering)
+      : options.fieldFiltering;
   const configuration: Configuration = {
     actions: {},
     context: {
@@ -513,9 +584,12 @@ export async function main() {
       cartId: options.cartId,
       storeKey: options.storeKey,
       businessUnitKey: options.businessUnitKey,
+      instore: options.instore,
+      instoreTenantId: options.instoreTenantId,
+      instoreApiUrl: options.instoreApiUrl,
       logging: options.logging,
-      fieldFiltering: options.fieldFiltering
-        ? new FieldFilteringHandler(options.fieldFiltering)
+      fieldFiltering: fieldFilteringConfig
+        ? new FieldFilteringHandler(fieldFilteringConfig)
         : undefined,
     },
   };

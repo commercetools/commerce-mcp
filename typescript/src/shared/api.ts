@@ -21,6 +21,8 @@ import pkg from '../../package.json';
 import type {
   Configuration as CoreConfiguration,
   IApiClientFactory,
+  IInstoreSessionStore,
+  InstoreSession,
 } from '@commercetools/tools-core';
 import {
   BridgeApiClientFactory,
@@ -28,15 +30,41 @@ import {
   buildExecutionContext,
   createHandler,
   deriveCheckoutUrl,
+  deriveInstoreUrl,
   mergeContextIntoParams,
   resolveMethod,
 } from './bridge';
 import type {BaseResourceHandler} from '@commercetools/tools-core';
 import {contextToResourceBasedToolSystemFunctionMapping} from './resource-based-tools-system/functions';
 
+/**
+ * Keeps the InStore sign-in (token, refresh token, active tenant) in this
+ * process. It is never written to disk or returned to the model.
+ */
+class InMemoryInstoreSessionStore implements IInstoreSessionStore<CoreConfiguration> {
+  private session: InstoreSession | undefined;
+
+  // eslint-disable-next-line require-await
+  async get(): Promise<InstoreSession | undefined> {
+    return this.session;
+  }
+
+  // eslint-disable-next-line require-await
+  async set(_context: unknown, session: InstoreSession): Promise<void> {
+    this.session = session;
+  }
+
+  // eslint-disable-next-line require-await
+  async clear(): Promise<void> {
+    this.session = undefined;
+  }
+}
+
 class CommercetoolsAPI {
   private client: Client | undefined;
   private checkoutClient: Client | undefined;
+  private instoreClient: Client | undefined;
+  private instoreSessionStore = new InMemoryInstoreSessionStore();
   private authConfig: AuthConfig;
   private context: Context;
   public apiRoot: ApiRoot;
@@ -70,7 +98,20 @@ class CommercetoolsAPI {
   }
 
   /** Returns the ts-client for the requested API host, building/caching the checkout client on demand. */
-  private getBridgeClient(apiKind: 'platform' | 'checkout'): Client {
+  private getBridgeClient(
+    apiKind: 'platform' | 'checkout' | 'instore'
+  ): Client {
+    if (apiKind === 'instore') {
+      if (!this.instoreClient) {
+        const instoreUrl =
+          this.context?.instoreApiUrl ??
+          deriveInstoreUrl((this.authConfig as {apiUrl?: string}).apiUrl);
+        this.instoreClient = this.createClient(
+          instoreUrl ? {apiUrl: instoreUrl} : undefined
+        );
+      }
+      return this.instoreClient;
+    }
     if (apiKind === 'checkout') {
       if (!this.checkoutClient) {
         const checkoutUrl = deriveCheckoutUrl(
@@ -268,7 +309,8 @@ class CommercetoolsAPI {
       params,
       this.coreConfiguration,
       authToken,
-      this.context?.sessionId
+      this.context?.sessionId,
+      def.requiresInstore ? this.instoreSessionStore : undefined
     );
 
     return handler.execute(executionContext);

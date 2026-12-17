@@ -13,6 +13,7 @@ import {
   type Configuration as CoreConfiguration,
   type IApiClientFactory,
   type ToolExecutionContext,
+  type IInstoreSessionStore,
   ApplicationsHandler,
   ApprovalFlowsHandler,
   ApprovalRulesHandler,
@@ -30,6 +31,21 @@ import {
   CustomersHandler,
   DiscountCodesHandler,
   ExtensionsHandler,
+  InstoreAdaptersHandler,
+  InstoreDeviceModelsHandler,
+  InstoreDevicesHandler,
+  InstoreExternalModulesHandler,
+  InstoreIdpConfigHandler,
+  InstoreLocationsHandler,
+  InstoreParameterSetsHandler,
+  InstorePaymentOptionsHandler,
+  InstorePaymentProcessorsHandler,
+  InstoreRolesHandler,
+  InstoreSessionHandler,
+  InstoreTenantHandler,
+  InstoreTenantSettingsHandler,
+  InstoreThemeHandler,
+  InstoreWorkstationsHandler,
   InventoryHandler,
   McpServerTypesHandler,
   McpServersHandler,
@@ -70,9 +86,10 @@ import type {Tool} from '../types/tools';
 import type {AuthConfig} from '../types/auth';
 import type {Context} from '../types/configuration';
 
-export type Op = 'read' | 'create' | 'update' | 'replicate' | 'apply';
+export type Op =
+  'read' | 'create' | 'update' | 'delete' | 'replicate' | 'apply';
 type Branch = 'associate' | 'customer' | 'store' | 'admin';
-type ApiKind = 'platform' | 'checkout';
+type ApiKind = 'platform' | 'checkout' | 'instore';
 
 type HandlerCtor = new (
   factory?: IApiClientFactory<CoreConfiguration>
@@ -89,9 +106,24 @@ interface ResourceDef {
   /** Per-context overrides that change which operations are exposed. */
   overrides?: Partial<Record<Branch, Op[]>>;
   apiKind?: ApiKind;
+  /** Listed only when InStore is enabled (see `isInstoreEnabled`). */
+  requiresInstore?: boolean;
 }
 
 const RCU: Op[] = ['read', 'create', 'update'];
+
+/** InStore tools configure a tenant: admin context only. */
+const ADMIN_ONLY: Partial<Record<Branch, Op[]>> = {
+  associate: [],
+  customer: [],
+  store: [],
+};
+
+const INSTORE = {
+  apiKind: 'instore' as const,
+  overrides: ADMIN_ONLY,
+  requiresInstore: true,
+};
 
 /**
  * Single source of truth mapping each commerce-mcp resource to its core handler,
@@ -99,7 +131,7 @@ const RCU: Op[] = ['read', 'create', 'update'];
  * the legacy per-resource `contextTo*Tools` availability matrix.
  *
  * Notes:
- * - `delete` is never exposed (core stubs it; parity with legacy commerce-mcp).
+ * - `delete` is exposed only for InStore resources (core stubs it elsewhere).
  * - resource extras (`replicate` carts, `apply` order-edits) are their own
  *   operations, so enabling them never implies `create` / `update`.
  */
@@ -428,6 +460,111 @@ const RESOURCE_DEFS: ResourceDef[] = [
     baseOps: RCU,
     apiKind: 'checkout',
   },
+  {
+    nsKey: 'instore-tenant',
+    coreNamespace: 'instore-tenant',
+    Handler: InstoreTenantHandler,
+    baseOps: ['read', 'update'],
+    ...INSTORE,
+  },
+  {
+    nsKey: 'instore-session',
+    coreNamespace: 'instore-session',
+    Handler: InstoreSessionHandler,
+    baseOps: RCU,
+    ...INSTORE,
+  },
+  {
+    nsKey: 'instore-location',
+    coreNamespace: 'instore-locations',
+    Handler: InstoreLocationsHandler,
+    baseOps: RCU,
+    ...INSTORE,
+  },
+  {
+    nsKey: 'instore-workstation',
+    coreNamespace: 'instore-workstations',
+    Handler: InstoreWorkstationsHandler,
+    baseOps: ['update'],
+    ...INSTORE,
+  },
+  {
+    nsKey: 'instore-payment-processor',
+    coreNamespace: 'instore-payment-processors',
+    Handler: InstorePaymentProcessorsHandler,
+    baseOps: ['read', 'create', 'delete'],
+    ...INSTORE,
+  },
+  {
+    nsKey: 'instore-payment-option',
+    coreNamespace: 'instore-payment-options',
+    Handler: InstorePaymentOptionsHandler,
+    baseOps: RCU,
+    ...INSTORE,
+  },
+  {
+    nsKey: 'instore-external-module',
+    coreNamespace: 'instore-external-modules',
+    Handler: InstoreExternalModulesHandler,
+    baseOps: [...RCU, 'delete'],
+    ...INSTORE,
+  },
+  {
+    nsKey: 'instore-theme',
+    coreNamespace: 'instore-theme',
+    Handler: InstoreThemeHandler,
+    baseOps: ['read', 'update'],
+    ...INSTORE,
+  },
+  {
+    nsKey: 'instore-adapter',
+    coreNamespace: 'instore-adapters',
+    Handler: InstoreAdaptersHandler,
+    baseOps: ['update'],
+    ...INSTORE,
+  },
+  {
+    nsKey: 'instore-tenant-settings',
+    coreNamespace: 'instore-tenant-settings',
+    Handler: InstoreTenantSettingsHandler,
+    baseOps: ['update'],
+    ...INSTORE,
+  },
+  {
+    nsKey: 'instore-role',
+    coreNamespace: 'instore-roles',
+    Handler: InstoreRolesHandler,
+    baseOps: ['read', 'create'],
+    ...INSTORE,
+  },
+  {
+    nsKey: 'instore-parameter-set',
+    coreNamespace: 'instore-parameter-sets',
+    Handler: InstoreParameterSetsHandler,
+    baseOps: RCU,
+    ...INSTORE,
+  },
+  {
+    nsKey: 'instore-device-model',
+    coreNamespace: 'instore-device-models',
+    Handler: InstoreDeviceModelsHandler,
+    baseOps: ['read'],
+    ...INSTORE,
+  },
+  {
+    nsKey: 'instore-device',
+    coreNamespace: 'instore-devices',
+    Handler: InstoreDevicesHandler,
+    baseOps: RCU,
+    ...INSTORE,
+  },
+  {
+    nsKey: 'instore-idp-config',
+    coreNamespace: 'instore-idp-config',
+    Handler: InstoreIdpConfigHandler,
+    baseOps: ['update'],
+    ...INSTORE,
+  },
 ];
 
 /** Bulk is registered separately by the MCP adapter (not part of contextToTools). */
@@ -503,6 +640,11 @@ function getDefinitionHandler(
 // Availability matrix
 // ---------------------------------------------------------------------------
 
+/** InStore tools are listed only when the host enables them (a tenant id or `instore`). */
+export function isInstoreEnabled(context?: Context): boolean {
+  return Boolean(context?.instore || context?.instoreTenantId);
+}
+
 function resolveBranch(context?: Context): Branch {
   const customerId = context?.customerId;
   const businessUnitKey = context?.businessUnitKey;
@@ -546,6 +688,7 @@ export function buildResourceTools(context?: Context): Record<string, Tool[]> {
   const branch = resolveBranch(context);
   const result: Record<string, Tool[]> = {};
   for (const def of RESOURCE_DEFS) {
+    if (def.requiresInstore && !isInstoreEnabled(context)) continue;
     const ops = opsForBranch(def, branch);
     if (ops.length > 0) {
       result[def.nsKey] = ops.map((op) => buildTool(def, op));
@@ -567,7 +710,9 @@ export function buildBulkTools(_context?: Context): Tool[] {
 export function resolveMethod(
   method: string
 ): {def: ResourceDef; op: Op} | undefined {
-  const match = /^(read|create|update|replicate|apply)_(.+)$/.exec(method);
+  const match = /^(read|create|update|delete|replicate|apply)_(.+)$/.exec(
+    method
+  );
   if (!match) return undefined;
   const op = match[1] as Op;
   const coreNamespace = match[2];
@@ -618,6 +763,7 @@ export function buildCoreConfiguration(
 ): CoreConfiguration {
   const apiUrl = (authConfig as {apiUrl?: string}).apiUrl;
   const checkoutApiUrl = deriveCheckoutUrl(apiUrl);
+  const instoreApiUrl = context?.instoreApiUrl ?? deriveInstoreUrl(apiUrl);
   return {
     projectKey: authConfig.projectKey,
     correlationId: correlationId ?? 'commerce-mcp',
@@ -625,6 +771,12 @@ export function buildCoreConfiguration(
     metadata: {
       ...(apiUrl && {apiUrl}),
       ...(checkoutApiUrl && {checkoutApiUrl}),
+      ...(isInstoreEnabled(context) && {
+        ...(instoreApiUrl && {instoreApiUrl}),
+        ...(context?.instoreTenantId && {
+          instore: {tenantId: context.instoreTenantId},
+        }),
+      }),
       ...(context?.customerId && {
         customer: {typeId: 'customer' as const, id: context.customerId},
       }),
@@ -642,6 +794,15 @@ export function buildCoreConfiguration(
 export function deriveCheckoutUrl(apiUrl?: string): string | undefined {
   if (!apiUrl) return undefined;
   return apiUrl.replace('//api.', '//checkout.');
+}
+
+/**
+ * Derives the InStore API host from the Platform API host
+ * (`https://api.{region}.…` → `https://api.instore.{region}.…`).
+ */
+export function deriveInstoreUrl(apiUrl?: string): string | undefined {
+  if (!apiUrl) return undefined;
+  return apiUrl.replace('//api.', '//api.instore.');
 }
 
 /**
@@ -675,7 +836,8 @@ export function buildExecutionContext(
   params: Record<string, unknown>,
   coreConfiguration: CoreConfiguration,
   authToken: string,
-  sessionId?: string
+  sessionId?: string,
+  instoreSessionStore?: IInstoreSessionStore<CoreConfiguration>
 ): ToolExecutionContext<CoreConfiguration> {
   return {
     authToken,
@@ -683,6 +845,7 @@ export function buildExecutionContext(
     configuration: coreConfiguration,
     parameters: params,
     ...(sessionId && {sessionId}),
+    ...(instoreSessionStore && {instoreSessionStore}),
   };
 }
 

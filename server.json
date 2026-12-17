@@ -71,6 +71,27 @@
           "value": "{ACCESS_TOKEN}",
           "description": "Access token (required for auth_token auth)",
           "isRequired": false
+        },
+        {
+          "type": "named",
+          "name": "--instore",
+          "value": "true",
+          "description": "List the InStore tools. Sign in with create_instore_session (stdio or stateful sessions only)",
+          "isRequired": false
+        },
+        {
+          "type": "named",
+          "name": "--instoreTenantId",
+          "value": "{INSTORE_TENANT_ID}",
+          "description": "InStore Tenant ID (xxxx-xxxx-xxxx-xxxx) the server starts on; also lists the InStore tools",
+          "isRequired": false
+        },
+        {
+          "type": "named",
+          "name": "--instoreApiUrl",
+          "value": "{INSTORE_API_URL}",
+          "description": "InStore API URL. Defaults to the Platform API URL with api. replaced by api.instore.",
+          "isRequired": false
         }
       ],
       "environmentVariables": [
@@ -143,6 +164,20 @@
           "format": "string",
           "isSecret": false,
           "name": "PORT"
+        },
+        {
+          "description": "InStore Tenant ID (xxxx-xxxx-xxxx-xxxx) the server starts on; also lists the InStore tools",
+          "isRequired": false,
+          "format": "string",
+          "isSecret": false,
+          "name": "INSTORE_TENANT_ID"
+        },
+        {
+          "description": "InStore API URL. Defaults to the Platform API URL with api. replaced by api.instore.",
+          "isRequired": false,
+          "format": "string",
+          "isSecret": false,
+          "name": "INSTORE_API_URL"
         }
       ]
     }

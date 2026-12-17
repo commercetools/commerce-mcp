@@ -2,6 +2,8 @@ import * as platformSdk from '@commercetools/platform-sdk';
 import {
   CartsHandler,
   CustomersHandler,
+  InstoreLocationsHandler,
+  InstoreSessionHandler,
   OrderEditsHandler,
 } from '@commercetools/tools-core';
 import CommercetoolsAPI from '../api';
@@ -96,6 +98,59 @@ describe('CommercetoolsAPI.run bridge dispatch', () => {
     });
 
     expect(applySpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives InStore handlers a session store that survives between calls', async () => {
+    const seen: unknown[] = [];
+    jest
+      .spyOn(InstoreSessionHandler.prototype, 'execute')
+      .mockImplementation(async (ctx) => {
+        seen.push(ctx.instoreSessionStore);
+        if (ctx.toolName === 'create_instore_session') {
+          await ctx.instoreSessionStore!.set(ctx, {
+            token: 't',
+            tenantId: 'abcd-1234-efgh-5678',
+            clientId: 'c',
+          });
+          return {};
+        }
+        return ctx.instoreSessionStore!.get(ctx);
+      });
+
+    const api = new CommercetoolsAPI(authConfig, {instore: true});
+    await api.run('create_instore_session', {});
+    const session = await api.run('read_instore_session', {});
+
+    expect(seen[0]).toBe(seen[1]);
+    expect(session).toMatchObject({tenantId: 'abcd-1234-efgh-5678'});
+  });
+
+  it('puts the InStore configuration on the execution context', async () => {
+    const executeSpy = jest
+      .spyOn(InstoreLocationsHandler.prototype, 'execute')
+      .mockResolvedValue({});
+
+    const api = new CommercetoolsAPI(authConfig, {
+      instoreTenantId: 'abcd-1234-efgh-5678',
+    });
+    await api.run('read_instore_locations', {});
+
+    const ctx = executeSpy.mock.calls[0][0];
+    expect(ctx.configuration.metadata).toMatchObject({
+      instore: {tenantId: 'abcd-1234-efgh-5678'},
+      instoreApiUrl: 'https://api.instore.europe-west1.gcp.commercetools.com',
+    });
+  });
+
+  it('does not give Platform handlers an InStore session store', async () => {
+    const executeSpy = jest
+      .spyOn(CustomersHandler.prototype, 'execute')
+      .mockResolvedValue({});
+    await new CommercetoolsAPI(authConfig, {isAdmin: true}).run(
+      'read_customers',
+      {}
+    );
+    expect(executeSpy.mock.calls[0][0].instoreSessionStore).toBeUndefined();
   });
 
   it('passes a custom execute function through unchanged', async () => {
