@@ -63,7 +63,7 @@ class InMemoryInstoreSessionStore implements IInstoreSessionStore<CoreConfigurat
 class CommercetoolsAPI {
   private client: Client | undefined;
   private checkoutClient: Client | undefined;
-  private instoreClient: Client | undefined;
+  private instoreClients = new Map<string, Client>();
   private instoreSessionStore = new InMemoryInstoreSessionStore();
   private authConfig: AuthConfig;
   private context: Context;
@@ -88,8 +88,8 @@ class CommercetoolsAPI {
     this.getApiRoot = this.getApiRoot.bind(this);
 
     // Core handlers reuse this instance's authenticated client(s).
-    this.bridgeFactory = new BridgeApiClientFactory((apiKind) =>
-      this.getBridgeClient(apiKind)
+    this.bridgeFactory = new BridgeApiClientFactory((apiKind, apiUrl) =>
+      this.getBridgeClient(apiKind, apiUrl)
     );
     this.coreConfiguration = buildCoreConfiguration(
       this.authConfig,
@@ -99,18 +99,23 @@ class CommercetoolsAPI {
 
   /** Returns the ts-client for the requested API host, building/caching the checkout client on demand. */
   private getBridgeClient(
-    apiKind: 'platform' | 'checkout' | 'instore'
+    apiKind: 'platform' | 'checkout' | 'instore',
+    apiUrl?: string
   ): Client {
     if (apiKind === 'instore') {
-      if (!this.instoreClient) {
-        const instoreUrl =
-          this.context?.instoreApiUrl ??
-          deriveInstoreUrl((this.authConfig as {apiUrl?: string}).apiUrl);
-        this.instoreClient = this.createClient(
+      const instoreUrl =
+        apiUrl ??
+        this.context?.instoreApiUrl ??
+        deriveInstoreUrl((this.authConfig as {apiUrl?: string}).apiUrl) ??
+        '';
+      let client = this.instoreClients.get(instoreUrl);
+      if (!client) {
+        client = this.createClient(
           instoreUrl ? {apiUrl: instoreUrl} : undefined
         );
+        this.instoreClients.set(instoreUrl, client);
       }
-      return this.instoreClient;
+      return client;
     }
     if (apiKind === 'checkout') {
       if (!this.checkoutClient) {

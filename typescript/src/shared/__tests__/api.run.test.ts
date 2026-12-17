@@ -142,6 +142,27 @@ describe('CommercetoolsAPI.run bridge dispatch', () => {
     });
   });
 
+  it('builds one InStore client per host, so a session can sit on another region', () => {
+    const api = new CommercetoolsAPI(authConfig, {
+      instore: true,
+    }) as unknown as {
+      getBridgeClient: (kind: string, url?: string) => unknown;
+    };
+    const home = api.getBridgeClient('instore');
+    const other = api.getBridgeClient(
+      'instore',
+      'https://api.instore.us-central1.gcp.commercetools.com'
+    );
+    expect(api.getBridgeClient('instore')).toBe(home);
+    expect(
+      api.getBridgeClient(
+        'instore',
+        'https://api.instore.us-central1.gcp.commercetools.com'
+      )
+    ).toBe(other);
+    expect(other).not.toBe(home);
+  });
+
   it('does not give Platform handlers an InStore session store', async () => {
     const executeSpy = jest
       .spyOn(CustomersHandler.prototype, 'execute')

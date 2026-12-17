@@ -600,14 +600,24 @@ function titleCase(def: ResourceDef, op: Op): string {
  * live CommercetoolsAPI instance.
  */
 export class BridgeApiClientFactory implements IApiClientFactory<CoreConfiguration> {
-  constructor(private readonly resolve: (apiKind: ApiKind) => Client) {}
+  constructor(
+    private readonly resolve: (apiKind: ApiKind, apiUrl?: string) => Client
+  ) {}
 
   getClient(
-    _configuration: CoreConfiguration,
+    configuration: CoreConfiguration,
     _authToken: string,
     options?: {apiKind?: ApiKind}
   ): Client {
-    return this.resolve(options?.apiKind ?? 'platform');
+    const apiKind = options?.apiKind ?? 'platform';
+    // An InStore session can sit on another region's host than the server's
+    // default: the handler names it in the configuration it passes.
+    const apiUrl =
+      apiKind === 'instore'
+        ? (configuration.metadata as {instoreApiUrl?: string} | undefined)
+            ?.instoreApiUrl
+        : undefined;
+    return this.resolve(apiKind, apiUrl);
   }
 }
 
